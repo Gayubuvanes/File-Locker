@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🔐 FileLocker - AES Encrypt/Decrypt</title>
+  <style>
+    body {
+      font-family: 'Arial', sans-serif;
+      background: #e0f7fa;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    h1 {
+      font-size: 2rem;
+      text-align: center;
+      color: #0000FF; /* Blue color for heading */
+      margin-bottom: 20px;
+    }
+
+    .box {
+      background-color: #fff;
+      padding: 2rem;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      width: 100%;
+      max-width: 500px;
+      text-align: center;
+    }
+
+    input[type="file"],
+    input[type="password"],
+    button {
+      width: 100%;
+      padding: 12px;
+      margin: 10px 0;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 1rem;
+      background-color: #f9f9f9;
+      transition: 0.3s ease;
+    }
+
+    input[type="file"]:hover,
+    input[type="password"]:hover,
+    button:hover {
+      border-color: #4caf50;
+    }
+
+    button {
+      background-color: #007bff; /* Blue color */
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+    }
+
+    button:hover {
+      background-color: #0056b3; /* Darker blue on hover */
+    }
+
+    #downloadLink {
+      display: none;
+      background-color: #4caf50;
+      padding: 10px 15px;
+      color: white;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 8px;
+      margin-top: 20px;
+    }
+
+    #status {
+      font-weight: 500;
+      color: #333;
+      margin-top: 20px;
+    }
+
+    #imagePreview,
+    #imageContainer {
+      margin-top: 20px;
+    }
+
+    #imagePreview img,
+    #decryptedImage {
+      max-width: 100%;
+      border-radius: 8px;
+      height: 150px;
+      margin-top: 10px;
+    }
+
+    /* Center the image */
+    #imageContainer {
+      display: flex;
+      justify-content: center; /* Center the image horizontally */
+      align-items: center; /* Center the image vertically */
+    }
+
+    .file-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .file-container input {
+      width: 80%;
+      margin: 5px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="box">
+    <h1>🔐 FileLocker</h1>
+
+    <div class="file-container">
+      <input type="file" id="fileInput" onchange="handleFileSelection()" />
+      <input type="password" id="password" placeholder="Enter password" />
+    </div>
+
+    <button onclick="encryptFile()">Encrypt File</button>
+    <button onclick="decryptFile()">Decrypt File</button>
+
+    <div id="status"></div>
+    <a id="downloadLink" download>⬇ Download</a>
+
+    <div id="imagePreview">
+      <img id="previewImage" style="display: none;" />
+    </div>
+
+    <div id="imageContainer" style="display: none;">
+      <img id="decryptedImage" />
+    </div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+
+    // Handle file selection and show preview
+    function handleFileSelection() {
+      const file = document.getElementById("fileInput").files[0];
+      selectedFile = file;
+      document.getElementById("status").textContent = "";
+      document.getElementById("downloadLink").style.display = "none";
+      document.getElementById("imageContainer").style.display = "none";
+
+      if (file && file.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const img = document.getElementById("previewImage");
+          img.src = e.target.result;
+          img.style.display = "block"; // Show the image
+        };
+        reader.readAsDataURL(file);
+      } else {
+        document.getElementById("previewImage").style.display = "none";
+      }
+    }
+
+    // Generate key from password and salt
+    async function getKeyFromPassword(password, salt) {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey(
+        "raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: salt,
+          iterations: 100000,
+          hash: "SHA-256"
+        },
+        keyMaterial,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    // Encrypt the selected file
+    async function encryptFile() {
+      const file = selectedFile;
+      const password = document.getElementById("password").value;
+      const status = document.getElementById("status");
+
+      if (!file || !password) {
+        alert("⚠ Please select a file and enter a password!");
+        return;
+      }
+
+      status.textContent = "🔐 Encrypting...";
+      document.getElementById("imageContainer").style.display = "none";
+      document.getElementById("downloadLink").style.display = "none";
+
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await getKeyFromPassword(password, salt);
+      const fileBuffer = await file.arrayBuffer();
+
+      const encrypted = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: iv },
+        key,
+        fileBuffer
+      );
+
+      const blob = new Blob([salt, iv, encrypted], { type: "application/octet-stream" });
+      const link = document.getElementById("downloadLink");
+      link.href = URL.createObjectURL(blob);
+      link.download = file.name + ".locked";
+      link.style.display = "block";
+      link.innerText = "⬇ Download Encrypted File";
+      status.textContent = "✅ Encryption Complete!";
+      
+      document.getElementById("previewImage").style.display = "none";
+    }
+
+    // Decrypt the selected file
+    async function decryptFile() {
+      const file = document.getElementById("fileInput").files[0];
+      const password = document.getElementById("password").value;
+      const status = document.getElementById("status");
+
+      if (!file || !password) {
+        alert("⚠ Please select an encrypted file and enter the password!");
+        return;
+      }
+
+      status.textContent = "🔓 Decrypting...";
+      document.getElementById("downloadLink").style.display = "none";
+      document.getElementById("imageContainer").style.display = "none";
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const salt = new Uint8Array(buffer.slice(0, 16));
+        const iv = new Uint8Array(buffer.slice(16, 28));
+        const data = buffer.slice(28);
+
+        const key = await getKeyFromPassword(password, salt);
+        const decrypted = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: iv },
+          key,
+          data
+        );
+
+        const blob = new Blob([decrypted]);
+        const url = URL.createObjectURL(blob);
+        const link = document.getElementById("downloadLink");
+        link.href = url;
+        link.download = file.name.replace(".locked", "") || "decrypted_file";
+        link.style.display = "block";
+        link.innerText = "⬇ Download Decrypted File";
+        status.textContent = "✅ Decryption Successful!";
+
+        // Show decrypted image if applicable
+        const img = document.getElementById("decryptedImage");
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          img.src = e.target.result;
+          document.getElementById("imageContainer").style.display = "block"; // Show image
+        };
+        reader.readAsDataURL(blob);
+        
+      } catch (e) {
+        status.textContent = "❌ Decryption Failed! Invalid password or corrupted file.";
+        console.error(e);
+      }
+    }
+  </script>
+</body>
+</html>
